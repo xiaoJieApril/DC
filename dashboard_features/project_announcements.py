@@ -29,6 +29,7 @@ class DraftPayload(BaseModel):
     draft_image_url: str = ""
     draft_source_url: str = ""
     draft_illustrator: str = ""
+    draft_role_ping_enabled: bool = True
     draft_funding_goal: str = ""
     draft_minimum_donation: str = ""
     draft_donation_url: str = ""
@@ -244,8 +245,8 @@ def publish_project(project_id: int, payload: PublishPayload):
         embed["url"] = project["draft_source_url"]
     embed["fields"] = []
     if project["draft_date"]:
-        embed["fields"].append({"name": "Event Time", "value": project["draft_date"][:1024], "inline": True})
-    for key, label in (("draft_illustrator", "Illustrator"), ("draft_funding_goal", "Funding Goal"),
+        embed["fields"].append({"name": "Date", "value": project["draft_date"][:1024], "inline": True})
+    for key, label in (("draft_illustrator", "Artist"), ("draft_funding_goal", "Funding Goal"),
                        ("draft_minimum_donation", "Minimum Donation")):
         value = project.get(key, "").strip()
         if value:
@@ -257,10 +258,11 @@ def publish_project(project_id: int, payload: PublishPayload):
         embed["image"] = {"url": project["draft_image_url"]}
     role_ping_sent = False
     try:
-        discord_request("POST", f"/channels/{payload.channel_id}/messages",
-                        {"content": f"<@&{COMMUNITY_NEW_ROLE_ID}>",
-                         "allowed_mentions": {"parse": [], "roles": [COMMUNITY_NEW_ROLE_ID]}})
-        role_ping_sent = True
+        if project.get("draft_role_ping_enabled", 1):
+            discord_request("POST", f"/channels/{payload.channel_id}/messages",
+                            {"content": f"<@&{COMMUNITY_NEW_ROLE_ID}>",
+                             "allowed_mentions": {"parse": [], "roles": [COMMUNITY_NEW_ROLE_ID]}})
+            role_ping_sent = True
         result = discord_request("POST", f"/channels/{payload.channel_id}/messages",
                                  {"embeds": [embed], "allowed_mentions": {"parse": []}})
     except HTTPException as exc:

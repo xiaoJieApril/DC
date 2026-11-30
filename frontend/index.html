@@ -377,6 +377,7 @@
               <div class="project-editor-heading"><div><p class="eyebrow">REVIEW BEFORE PUBLISH</p><h3>公告草稿</h3></div><span id="projectDraftStatus" class="project-status">草稿</span></div>
               <label>公告标题<input id="projectDraftTitle" maxlength="256" required /></label>
               <label>公告正文<textarea id="projectDraftBody" rows="7" maxlength="4000" required></textarea></label>
+              <label class="project-role-ping-toggle"><input id="projectDraftRolePing" type="checkbox" checked /> 发布时在 Embed 外 @ 新项目通知 role</label>
               <div class="grid two"><label>活动时间<input id="projectDraftDate" maxlength="120" /></label><label>图片 URL<input id="projectDraftImage" type="url" placeholder="https://..." /></label></div>
               <div class="grid two"><label>画师<input id="projectDraftIllustrator" maxlength="256" /></label><label>募资目标<input id="projectDraftFundingGoal" maxlength="120" placeholder="例如 RM1,600" /></label></div>
               <div class="grid two"><label>最低捐款<input id="projectDraftMinimumDonation" maxlength="120" placeholder="例如 RM30" /></label><label>捐款链接<input id="projectDraftDonationUrl" type="url" placeholder="https://..." /></label></div>
@@ -427,7 +428,7 @@
     <script src="./saved_items.js?v=20261008-dashboard-2"></script>
     <script src="./role_panels.js?v=20261008-dashboard-2"></script>
     <script src="./observability.js?v=20261024-overview-2"></script>
-    <script src="./project_announcements.js?v=20261025-english-fields-role-ping-1"></script>
+    <script src="./project_announcements.js?v=20261130-project-role-toggle-artist-date-1"></script>
     <script src="./app.js?v=20261008-dashboard-4"></script>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </body>

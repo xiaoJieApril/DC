@@ -39,16 +39,17 @@ function renderProjectPreview() {
   const donation = $("projectDraftDonationUrl").value.trim();
   const imageMarkup = /^https?:\/\//i.test(image) ? `<img class="project-preview-image" src="${projectEscape(image)}" alt="项目预览图" />` : "";
   const titleMarkup = title ? `<a class="project-embed-title" href="${projectEscape(source || "#")}" target="_blank" rel="noopener">${projectEscape(title)}</a>` : "";
-  const dateMarkup = date ? `<div class="project-embed-date"><strong>Event Time</strong>: ${projectEscape(date)}</div>` : "";
+  const dateMarkup = date ? `<div class="project-embed-date"><strong>Date</strong>: ${projectEscape(date)}</div>` : "";
   const sourceMarkup = /^https?:\/\//i.test(source) ? `<a class="project-embed-link" href="${projectEscape(source)}" target="_blank" rel="noopener">View Gra-VT Project</a>` : "";
   const extraFields = [
-    ["Illustrator", $("projectDraftIllustrator").value.trim()],
+    ["Artist", $("projectDraftIllustrator").value.trim()],
     ["Funding Goal", $("projectDraftFundingGoal").value.trim()],
     ["Minimum Donation", $("projectDraftMinimumDonation").value.trim()],
     ["Donation", donation],
   ].filter(([, value]) => value).map(([label, value]) => `<div class="project-preview-field"><strong>${label}</strong><span>${projectEscape(value)}</span></div>`).join("");
   const donationMarkup = /^https?:\/\//i.test(donation) ? `<a class="project-donation-link" href="${projectEscape(donation)}" target="_blank" rel="noopener">Donate</a>` : "";
-  $("projectPreview").innerHTML = `<div class="discord-message-head"><img class="discord-avatar" src="./assets/bot-logo.jpg" alt=""/><div class="discord-message-meta"><strong>DC Bot</strong><span class="bot-tag">BOT</span><time>现在</time><small>Send project announcement</small></div></div><div class="discord-plain-content">&lt;@&amp;1515369580900388884&gt;</div><div class="discord-embed project-discord-embed">${titleMarkup}<div class="embed-body">${projectEscape(body).replace(/\n/g, "<br>") || "Announcement preview"}</div>${dateMarkup}<div class="project-preview-fields">${extraFields}</div>${donationMarkup}${imageMarkup}${sourceMarkup}</div>`;
+  const rolePingMarkup = $("projectDraftRolePing").checked ? '<div class="discord-plain-content">&lt;@&amp;1515369580900388884&gt;</div>' : "";
+  $("projectPreview").innerHTML = `<div class="discord-message-head"><img class="discord-avatar" src="./assets/bot-logo.jpg" alt=""/><div class="discord-message-meta"><strong>DC Bot</strong><span class="bot-tag">BOT</span><time>现在</time><small>Send project announcement</small></div></div>${rolePingMarkup}<div class="discord-embed project-discord-embed">${titleMarkup}<div class="embed-body">${projectEscape(body).replace(/\n/g, "<br>") || "Announcement preview"}</div>${dateMarkup}<div class="project-preview-fields">${extraFields}</div>${donationMarkup}${imageMarkup}${sourceMarkup}</div>`;
 }
 
 function selectProject(projectId) {
@@ -66,6 +67,7 @@ function selectProject(projectId) {
   $("projectDraftFundingGoal").value = project.draft_funding_goal || project.funding_goal || "";
   $("projectDraftMinimumDonation").value = project.draft_minimum_donation || project.minimum_donation || "";
   $("projectDraftDonationUrl").value = project.draft_donation_url || project.donation_url || "";
+  $("projectDraftRolePing").checked = project.draft_role_ping_enabled !== false && project.draft_role_ping_enabled !== 0;
   $("projectDraftStatus").textContent = projectStatusLabel(project);
   const aiMessage = project.ai_status === "failed" ? `AI 总结失败，已保留网页抓取内容：${project.ai_error || "未知错误"}` : project.ai_status === "summarized" ? "AI 已整理此项目；发布前请校对金额、链接和画师信息。" : "当前使用网页抓取内容，尚未调用 AI。";
   $("projectActionInfo").textContent = project.fetch_error ? `抓取失败：${project.fetch_error}。点击立即抓取可重试。` : aiMessage;
@@ -259,6 +261,7 @@ async function saveProjectDraft() {
       draft_funding_goal: $("projectDraftFundingGoal").value,
       draft_minimum_donation: $("projectDraftMinimumDonation").value,
       draft_donation_url: $("projectDraftDonationUrl").value,
+      draft_role_ping_enabled: $("projectDraftRolePing").checked,
     }),
   });
   projectDashboard.rows = projectDashboard.rows.map((row) => row.id === updated.id ? updated : row);
@@ -366,6 +369,7 @@ function wireProjectAnnouncements() {
   $("summarizeProjectBtn").addEventListener("click", () => runAction("AI 整理", summarizeProjectDraft));
   $("publishProjectBtn").addEventListener("click", () => runAction("发布项目公告", publishProjectDraft));
   ["projectDraftTitle", "projectDraftBody", "projectDraftDate", "projectDraftImage", "projectDraftSource", "projectDraftIllustrator", "projectDraftFundingGoal", "projectDraftMinimumDonation", "projectDraftDonationUrl"].forEach((id) => $(id).addEventListener("input", renderProjectPreview));
+  $("projectDraftRolePing").addEventListener("change", renderProjectPreview);
   $("saveProjectAISettingsBtn").addEventListener("click", () => runAction("保存 AI 设置", () => saveProjectAISettings(false)));
   $("clearProjectAIKeyBtn").addEventListener("click", () => runAction("移除 API Key", () => saveProjectAISettings(true)));
 }

@@ -100,6 +100,7 @@ def init_project_db():
             "minimum_donation": "TEXT NOT NULL DEFAULT ''",
             "donation_url": "TEXT NOT NULL DEFAULT ''",
             "draft_illustrator": "TEXT NOT NULL DEFAULT ''",
+            "draft_role_ping_enabled": "INTEGER NOT NULL DEFAULT 1",
             "draft_funding_goal": "TEXT NOT NULL DEFAULT ''",
             "draft_minimum_donation": "TEXT NOT NULL DEFAULT ''",
             "draft_donation_url": "TEXT NOT NULL DEFAULT ''",
@@ -599,6 +600,7 @@ def update_draft(project_id, payload):
     allowed = {"draft_title", "draft_body", "draft_date", "draft_image_url", "draft_source_url", "draft_extra",
                "draft_illustrator", "draft_funding_goal", "draft_minimum_donation", "draft_donation_url"}
     values = {key: str(payload.get(key) or "").strip() for key in allowed}
+    role_ping_enabled = bool(payload.get("draft_role_ping_enabled", True))
     requested_announcement_type = payload.get("announcement_type")
     requested_extra = payload.get("draft_extra")
     if len(values["draft_title"]) > 256 or len(values["draft_body"]) > 4000:
@@ -625,8 +627,8 @@ def update_draft(project_id, payload):
                    (values["draft_title"], values["draft_body"], values["draft_date"], values["draft_image_url"],
                     values["draft_source_url"], values["draft_illustrator"], values["draft_funding_goal"],
                     values["draft_minimum_donation"], values["draft_donation_url"], project_id))
-        db.execute("UPDATE projects SET announcement_type=?,draft_extra=? WHERE id=?",
-                   (announcement_type, values["draft_extra"], project_id))
+        db.execute("UPDATE projects SET announcement_type=?,draft_extra=?,draft_role_ping_enabled=? WHERE id=?",
+                   (announcement_type, values["draft_extra"], int(role_ping_enabled), project_id))
         return _row(db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone())
 
 
