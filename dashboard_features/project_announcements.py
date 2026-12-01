@@ -1,4 +1,10 @@
 """Dashboard API for Gra-VT project announcement drafts."""
+import ipaddress
+import socket
+from pathlib import PurePosixPath
+from urllib.parse import urlparse
+
+import requests
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -18,6 +24,54 @@ import project_ai
 router = APIRouter()
 store.init_project_db()
 COMMUNITY_NEW_ROLE_ID = "1515369580900388884"
+MAX_ANNOUNCEMENT_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+def _download_announcement_image(image_url):
+    """Fetch a public raster image so Discord receives it as a message attachment."""
+    parsed = urlparse(str(image_url or "").strip())
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="公告图片必须是可公开访问的 HTTPS 图片链接。")
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)}
+        if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+            raise ValueError("non-public address")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="无法安全访问公告图片地址，请确认图片链接可公开访问。") from exc
+
+    response = None
+    try:
+        response = requests.get(image_url, stream=True, allow_redirects=False, timeout=(5, 15),
+                                headers={"User-Agent": "DC-Gra-vt-Bot/1.0"})
+        if response.status_code != 200:
+            raise ValueError(f"图片服务器返回 HTTP {response.status_code}")
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        extensions = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
+        if content_type not in extensions:
+            raise ValueError("图片服务器未返回 JPEG、PNG、GIF 或 WebP 图片")
+        length = response.headers.get("Content-Length")
+        if length and int(length) > MAX_ANNOUNCEMENT_IMAGE_BYTES:
+            raise ValueError("图片超过 8 MB")
+        chunks = []
+        total = 0
+        for chunk in response.iter_content(64 * 1024):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > MAX_ANNOUNCEMENT_IMAGE_BYTES:
+                raise ValueError("图片超过 8 MB")
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        if not data:
+            raise ValueError("图片内容为空")
+        filename = PurePosixPath(parsed.path).name or "announcement-image"
+        stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+        return f"{stem[:80]}{extensions[content_type]}", content_type, data
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"读取公告图片失败，未发布消息：{exc}") from exc
+    finally:
+        if response is not None:
+            response.close()
 
 
 class DraftPayload(BaseModel):
@@ -254,8 +308,15 @@ def publish_project(project_id: int, payload: PublishPayload):
     donation_url = project.get("draft_donation_url", "").strip()
     if donation_url:
         embed["fields"].append({"name": "Donation", "value": f"[Donate]({donation_url})"[:1024], "inline": True})
+    image_file = None
     if project["draft_image_url"]:
-        embed["image"] = {"url": project["draft_image_url"]}
+        try:
+            filename, content_type, image_data = _download_announcement_image(project["draft_image_url"])
+        except HTTPException:
+            store.release_project_publish(project_id, payload.guild_id)
+            raise
+        embed["image"] = {"url": f"attachment://{filename}"}
+        image_file = {"files[0]": (filename, image_data, content_type)}
     role_ping_sent = False
     try:
         if project.get("draft_role_ping_enabled", 1):
@@ -264,7 +325,7 @@ def publish_project(project_id: int, payload: PublishPayload):
                              "allowed_mentions": {"parse": [], "roles": [COMMUNITY_NEW_ROLE_ID]}})
             role_ping_sent = True
         result = discord_request("POST", f"/channels/{payload.channel_id}/messages",
-                                 {"embeds": [embed], "allowed_mentions": {"parse": []}})
+                                 {"embeds": [embed], "allowed_mentions": {"parse": []}}, files=image_file)
     except HTTPException as exc:
         detail = exc.detail if isinstance(exc.detail, dict) else {}
         code = detail.get("code", "")

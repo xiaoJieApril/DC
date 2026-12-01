@@ -176,10 +176,10 @@ class DiscordGuard:
         finally:
             pass
 
-    def request(self, method, path, payload=None):
-        return self._request(method.upper(), path, payload=payload, retry_get=False)
+    def request(self, method, path, payload=None, files=None):
+        return self._request(method.upper(), path, payload=payload, files=files, retry_get=False)
 
-    def _request(self, method, path, payload=None, retry_get=False):
+    def _request(self, method, path, payload=None, files=None, retry_get=False):
         attempts = 2 if method == "GET" and retry_get else 1
         for attempt in range(attempts):
             self._preflight(method, path, payload)
@@ -191,13 +191,17 @@ class DiscordGuard:
                 raise DiscordGuardError(503, "Discord is busy. Please try again shortly.", 1, "discord_upstream_busy")
             try:
                 try:
-                    response = self.session.request(
-                        method,
-                        f"{self.base_url}{path}",
-                        headers={"Authorization": f"Bot {self.token_getter()}", "Content-Type": "application/json"},
-                        json=payload,
-                        timeout=15,
-                    )
+                    request_args = {
+                        "headers": {"Authorization": f"Bot {self.token_getter()}"},
+                        "timeout": 30 if files else 15,
+                    }
+                    if files:
+                        request_args["data"] = {"payload_json": json.dumps(payload or {}, ensure_ascii=False)}
+                        request_args["files"] = files
+                    else:
+                        request_args["headers"]["Content-Type"] = "application/json"
+                        request_args["json"] = payload
+                    response = self.session.request(method, f"{self.base_url}{path}", **request_args)
                 except requests.RequestException as exc:
                     raise DiscordGuardError(503, "Discord is temporarily unreachable.", code="discord_unreachable") from exc
             finally:

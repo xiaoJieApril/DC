@@ -793,9 +793,9 @@ discord_guard = DiscordGuard(
 )
 
 
-def discord_request(method, path, payload=None):
+def discord_request(method, path, payload=None, files=None):
     try:
-        result = discord_guard.request(method, path, payload)
+        result = discord_guard.request(method, path, payload, files=files)
         # Only metadata mutations invalidate selector caches. Message/reaction/member
         # writes do not change cached guild, channel, role, or emoji definitions.
         if method.upper() != "GET" and re.fullmatch(r"/channels/\d+", path):
