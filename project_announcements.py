@@ -17,6 +17,8 @@ from announcement_types import DEFAULT_ANNOUNCEMENT_TYPE, normalize_announcement
 
 BASE_URL = "https://gra-vt.my"
 PROJECTS_URL = f"{BASE_URL}/projects"
+EXTERNAL_PROJECT_HOSTS = {"preoffkai2026.gra-vt.space"}
+ALLOWED_PROJECT_HOSTS = {"gra-vt.my", *EXTERNAL_PROJECT_HOSTS}
 DB_PATH = Path(__file__).resolve().parent / "data" / "projects.sqlite3"
 _DB_LOCK = threading.RLock()
 _FETCH_LOCK = threading.Lock()
@@ -26,8 +28,12 @@ _VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link"
 class _SameSiteRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urlparse(newurl)
-        if parsed.scheme != "https" or parsed.netloc.lower() != "gra-vt.my":
-            raise ValueError("Gra-VT 页面重定向到了站外地址，已停止抓取。")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("项目页面重定向到了无效地址，已停止抓取。") from exc
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_PROJECT_HOSTS or port not in (None, 443):
+            raise ValueError("项目页面重定向到了未允许的站外地址，已停止抓取。")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -125,11 +131,25 @@ def init_project_db():
 def _safe_project_url(href):
     url = urljoin(BASE_URL, str(href or "").strip())
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.netloc.lower() != "gra-vt.my":
+    try:
+        port = parsed.port
+    except ValueError:
         return ""
-    if not parsed.path.startswith("/projects/"):
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or port not in (None, 443):
         return ""
-    return f"{BASE_URL}{parsed.path.rstrip('/') or '/'}"
+    hostname = parsed.hostname.lower()
+    if hostname == "gra-vt.my":
+        if parsed.path != "/projects" and not parsed.path.startswith("/projects/"):
+            return ""
+        return f"{BASE_URL}{parsed.path.rstrip('/') or '/'}"
+    if hostname not in EXTERNAL_PROJECT_HOSTS:
+        return ""
+    # The Pre-Offkai microsite is a standalone event project linked from the
+    # Gra-VT index; keep its section fragment (for example #departure).
+    path = parsed.path or "/"
+    suffix = f"?{parsed.query}" if parsed.query else ""
+    fragment = f"#{parsed.fragment}" if parsed.fragment else ""
+    return f"https://{hostname}{path}{suffix}{fragment}"
 
 
 def _decode_js_string(value):
@@ -292,6 +312,7 @@ class _PageParser(HTMLParser):
         self.cards = []
         self.meta = {}
         self.title = ""
+        self.images = []
         self.in_title = False
         self.text_parts = []
         self._card_depth = 0
@@ -305,6 +326,13 @@ class _PageParser(HTMLParser):
             key = (attrs.get("property") or attrs.get("name") or "").lower()
             if key and attrs.get("content"):
                 self.meta[key] = attrs["content"].strip()
+        if tag == "img":
+            src = attrs.get("src") or attrs.get("data-src") or ""
+            srcset = attrs.get("srcset") or attrs.get("data-srcset") or ""
+            if not src and srcset:
+                src = srcset.split(",", 1)[0].strip().split(" ", 1)[0]
+            if src:
+                self.images.append({"src": src, "alt": (attrs.get("alt") or "").strip()})
         if tag == "title":
             self.in_title = True
         if tag in ("script", "style", "noscript", "svg"):
@@ -385,6 +413,8 @@ def _read_project(url):
     parser.feed(_fetch_html(url))
     title = parser.meta.get("og:title") or parser.meta.get("twitter:title") or parser.title
     title = _plain_text(title).removesuffix(" | Gra-VT").strip()
+    if urlparse(url).hostname in EXTERNAL_PROJECT_HOSTS:
+        title = re.sub(r"^(?:Start|Home)\s*[|–—-]\s*", "", title, flags=re.I).strip()
     description = parser.meta.get("og:description") or parser.meta.get("description") or parser.meta.get("twitter:description")
     if not description:
         description = " ".join(parser.text_parts)
@@ -392,6 +422,11 @@ def _read_project(url):
     if len(description) > 4000:
         description = description[:3997].rstrip() + "..."
     image = parser.meta.get("og:image") or parser.meta.get("twitter:image") or ""
+    if not image and parser.images:
+        matching = next((item for item in parser.images if item["alt"] and any(
+            word in item["alt"].lower() for word in ("karaoke", "offkai", "event", "hero")
+        )), None)
+        image = (matching or parser.images[0])["src"]
     image = urljoin(url, image) if image else ""
     if image and urlparse(image).scheme not in ("http", "https"):
         image = ""
