@@ -375,6 +375,8 @@
             <div id="projectEditorEmpty" class="project-editor-empty">选择一个项目草稿，检查抓取内容并编辑公告。</div>
             <form id="projectEditor" class="panel project-editor hidden">
               <div class="project-editor-heading"><div><p class="eyebrow">REVIEW BEFORE PUBLISH</p><h3>公告草稿</h3></div><span id="projectDraftStatus" class="project-status">草稿</span></div>
+              <div class="grid two"><label>公告模板<select id="projectAnnouncementType"></select></label><button type="button" id="applyProjectTemplateBtn" class="secondary">套用模板</button></div>
+              <p class="muted">套用模板会替换标题和正文；花括号中的内容请按本次活动填写。</p>
               <label>公告标题<input id="projectDraftTitle" maxlength="256" required /></label>
               <label>公告正文<textarea id="projectDraftBody" rows="7" maxlength="4000" required></textarea></label>
               <label class="project-role-ping-toggle"><input id="projectDraftRolePing" type="checkbox" checked /> 发布时在 Embed 外 @ 新项目通知 role</label>
@@ -428,7 +430,7 @@
     <script src="./saved_items.js?v=20261008-dashboard-2"></script>
     <script src="./role_panels.js?v=20261008-dashboard-2"></script>
     <script src="./observability.js?v=20261024-overview-2"></script>
-    <script src="./project_announcements.js?v=20261130-project-role-toggle-artist-date-1"></script>
+    <script src="./project_announcements.js?v=20261202-announcement-templates-1"></script>
     <script src="./app.js?v=20261008-dashboard-4"></script>
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </body>

@@ -1,4 +1,4 @@
-const projectDashboard = { rows: [], channels: {}, lastRun: null, activeId: null, loaded: false, aiSettings: null };
+const projectDashboard = { rows: [], channels: {}, lastRun: null, activeId: null, loaded: false, aiSettings: null, announcementTypes: {} };
 
 function projectEscape(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -60,6 +60,7 @@ function selectProject(projectId) {
   $("projectEditor").classList.remove("hidden");
   $("projectDraftTitle").value = project.draft_title || project.title || "";
   $("projectDraftBody").value = project.draft_body || project.description || "";
+  $("projectAnnouncementType").value = project.announcement_type || "crowdfunding";
   $("projectDraftDate").value = project.draft_date || project.event_date || "";
   $("projectDraftImage").value = project.draft_image_url || project.image_url || "";
   $("projectDraftSource").value = project.draft_source_url || project.url || "";
@@ -98,7 +99,15 @@ function renderProjectRun() {
 }
 
 async function loadProjectAnnouncements() {
-  const result = await api("/api/projects");
+  const [result, typeResult] = await Promise.all([
+    api("/api/projects"),
+    api("/api/projects/types"),
+  ]);
+  projectDashboard.announcementTypes = typeResult.types || {};
+  const typeSelect = $("projectAnnouncementType");
+  typeSelect.innerHTML = Object.entries(projectDashboard.announcementTypes)
+    .map(([key, type]) => `<option value="${projectEscape(key)}">${projectEscape(type.label || key)}</option>`)
+    .join("");
   projectDashboard.rows = result.projects || [];
   projectDashboard.channels = result.channels || {};
   projectDashboard.lastRun = result.last_run || null;
@@ -252,6 +261,7 @@ async function saveProjectDraft() {
   const updated = await api(`/api/projects/${project.id}`, {
     method: "PATCH",
     body: JSON.stringify({
+      announcement_type: $("projectAnnouncementType").value,
       draft_title: $("projectDraftTitle").value,
       draft_body: $("projectDraftBody").value,
       draft_date: $("projectDraftDate").value,
@@ -268,6 +278,15 @@ async function saveProjectDraft() {
   $("projectActionInfo").textContent = "草稿已保存。";
   toast("项目公告草稿已保存。");
   renderProjectList();
+}
+
+function applyProjectAnnouncementTemplate() {
+  const type = projectDashboard.announcementTypes[$("projectAnnouncementType").value];
+  if (!type?.template) throw new Error("所选公告类型没有可用模板。");
+  $("projectDraftTitle").value = type.template.title || "";
+  $("projectDraftBody").value = type.template.body || "";
+  renderProjectPreview();
+  $("projectActionInfo").textContent = "模板已套用；请替换花括号中的提示内容后保存。";
 }
 
 async function summarizeProjectDraft() {
@@ -364,6 +383,7 @@ function wireProjectAnnouncements() {
     toast("公告频道已保存。");
   }));
   $("saveProjectDraftBtn").addEventListener("click", () => runAction("保存草稿", saveProjectDraft));
+  $("applyProjectTemplateBtn").addEventListener("click", () => runAction("套用公告模板", applyProjectAnnouncementTemplate));
   $("deleteProjectDraftBtn").addEventListener("click", () => runAction("删除项目草稿", deleteProjectDraft));
   $("deletePublishedProjectBtn").addEventListener("click", () => runAction("删除已发布公告", deletePublishedProject));
   $("summarizeProjectBtn").addEventListener("click", () => runAction("AI 整理", summarizeProjectDraft));
